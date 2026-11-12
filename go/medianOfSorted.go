@@ -24,7 +24,7 @@ func findMedianSortedArrays(nums1 []int, nums2 []int) float64 {
 	// nums1[i-1] <= nums2[j], nums2[j-1] <= nums1[i]
 	// if odd, max of left part
 	// if even, median of max of left part and min of right part
-	if len(nums2) > len(nums2) {
+	if len(nums1) > len(nums2) {
 		nums1, nums2 = nums2, nums1
 	}
 

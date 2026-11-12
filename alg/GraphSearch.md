@@ -100,6 +100,69 @@ for i, j := 0, len(path)-1; i < j; i, j = i+1, j-1 {
 
 
 
+## DFS判断环
+
+
+
+path 用map记录，然后检查访问的节点，有没有在path里，有的话就是has cycle
+
+```go
+func canFinish(numCourses int, prerequisites [][]int) bool {
+    
+    graph := make([][]int, numCourses)
+
+    for _, pre := range prerequisites {
+        graph[pre[0]] = append(graph[pre[0]], pre[1])
+    }
+
+
+    path := make(map[int]bool)
+    visited := make([]bool, numCourses)
+    var dfs func(i int)
+
+
+    hasCycle := false
+    dfs = func(i int) {
+        
+        if path[i] == true {
+            hasCycle = true
+            return
+        }
+
+        if visited[i] {
+            return
+        }
+
+        visited[i] = true
+
+        path[i] = true
+
+        for _, next := range graph[i] {
+            dfs(next)
+        }
+
+        path[i] = false
+
+        
+    }
+
+    for i := 0; i < numCourses; i++ {
+        if visited[i] {
+            continue
+        }
+        dfs(i)
+        if hasCycle {
+            return false
+        }
+    }
+
+    return true
+
+    
+
+}
+```
+
 
 
 

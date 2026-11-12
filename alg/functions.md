@@ -11,6 +11,10 @@ func main() {
     strings.Contains("abcedfg", "a")
     strings.Split("who,are,you", ",")
     
+    // slice of string to string
+    a := []string{"Go", "amazing"}
+    res := strings.Join(a, " ")
+    
     math.MaxInt32
     math.MaxInt64
     math.MinInt32

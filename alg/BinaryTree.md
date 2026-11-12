@@ -392,3 +392,231 @@ aka 最优二叉树
 
 
 
+
+
+## 二叉树string表示方法
+
+1. 纯前序（不带 null），这个时候就是需要前序 + 中序组合/ 前序 + 后序组合才能恢复树，
+
+不然就是[1,2]， 你不知道2是1的左child还是右child
+
+2. 前序带null
+
+比如就是[1,null, 2, null, null] 或者 [1, 2, null, null, null]
+
+这种也可以确定一个树，直接递归恢复树即可
+
+```go
+  res := strings.Split(data, ",")
+
+    var dfs func() *TreeNode
+
+    dfs = func() *TreeNode {
+        if len(res) == 0 {
+            return nil
+        }
+        if res[0] == "null" {
+            res = res[1:]
+            return nil
+        }
+        val, _ := strconv.Atoi(res[0])
+
+        root := &TreeNode{
+            Val: val,
+        }
+        res = res[1:]
+        
+        root.Left = dfs()
+        root.Right = dfs()
+        return root
+    }
+
+    root := dfs()
+    return root
+```
+
+
+
+3. BFS 层序序列化，只省略末尾连续 null，leetcode常用
+
+比如 [1, null, 2]
+
+序列化
+
+```go
+func serializeBFS(root *TreeNode) string {
+	if root == nil {
+		return ""
+	}
+	queue := []*TreeNode{root}
+	res := []string{}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		if cur != nil {
+			res = append(res, strconv.Itoa(cur.Val))
+			queue = append(queue, cur.Left)
+			queue = append(queue, cur.Right)
+		} else {
+			res = append(res, "null")
+		}
+	}
+	// 裁剪末尾连续 null
+	for len(res) > 0 && res[len(res)-1] == "null" {
+		res = res[:len(res)-1]
+	}
+	return strings.Join(res, ",")
+
+```
+
+反序列化
+
+```go
+func deserializeBFS(parts []string) *TreeNode {
+	if len(parts) == 0 {
+		return nil
+	}
+	val, _ := strconv.Atoi(parts[0])
+	root := &TreeNode{Val: val}
+	queue := []*TreeNode{root}
+	idx := 1
+
+	for len(queue) > 0 && idx < len(parts) {
+		cur := queue[0]
+		queue = queue[1:]
+
+		// 左孩子
+		if parts[idx] != "null" {
+			v, _ := strconv.Atoi(parts[idx])
+			cur.Left = &TreeNode{Val: v}
+			queue = append(queue, cur.Left)
+		}
+		idx++
+		if idx >= len(parts) {
+			break
+		}
+
+		// 右孩子
+		if parts[idx] != "null" {
+			v, _ := strconv.Atoi(parts[idx])
+			cur.Right = &TreeNode{Val: v}
+			queue = append(queue, cur.Right)
+		}
+		idx++
+	}
+	return root
+}
+
+```
+
+
+
+
+
+## 高度和深度
+
+
+
+高度，就是以叶子节点为0或1
+
+```go
+func getHeight(root *TreeNode) int {
+    if root == nil {
+        return 0
+    }
+    left := getHeight(root.Left)
+    right := getHeight(root.Right)
+    
+    
+    return 1 + max(left, right)
+}
+```
+
+比如下面这个，
+
+最底下叶子height = 1
+
+root height = 3
+
+```go
+         1
+        / \
+       /   \
+     2       3
+    / \
+   4   5
+```
+
+
+
+
+
+```go
+func getDepth(root *TreeNode, depth int) {
+    if node == nil {
+        return 
+    }
+    getDepth(root.Left, depth + 1)
+    getDepth(root.Right, depth + 1)
+    
+}
+```
+
+
+
+
+
+## 根据前序中序获取后序
+
+给定前序和后序，无法唯一确定二叉树
+
+做法就是根据前序和后序，先定位root, 然后把root分成左右，然后分别找左右的root, 构建二叉树，构建完成后再获取前序或后序。
+
+确定root了之后，中序遍历中，在root左边的就是left, root有边的就是right
+
+
+
+比如，一棵二叉树的前序遍历序列为 JFDECBHAIG，中序遍历序列为 DFEJAHBICG
+
+确定root为J
+
+leftsub为 FDE, leftsub的root为F, F左边有个D
+
+rigitsub为CBHAIG, root为C, C右边只有G, 左边有AHBI,
+
+AHBI的root为B, B右边只有I, 左边AH, H为root
+
+
+
+
+
+可以参考 https://blog.csdn.net/m0_62128476/article/details/145658898
+
+
+
+## 完全二叉树
+
+
+
+假如根高度为1
+
+第i层节点数 $2^{i-1}$
+
+前h层节点数 $2^h-1$ (不包括最后一层)
+
+高度为h，最大的节点数就是 $2^h-1$
+
+高度为h,  最小的节点数就是$2^{h-1}$
+
+
+
+重要的性质
+
+完全二叉树的叶子节点数 = 总节点数的一半向上取整；
+
+非叶子节点数 = 总节点数的一半向下取整。
+
+
+
+比如总共个n = 11个节点，叶子节点数目 = $ceil\ {n/2}$ = 6,  非叶子节点 = $floor\ {n/2}$ = 5
+

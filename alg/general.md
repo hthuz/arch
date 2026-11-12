@@ -54,7 +54,9 @@ SELECT * FROM user WHERE name = 'Alice';
 
 
 
-事务ACID
+
+
+### 事务ACID *
 
 原子性
 
@@ -88,13 +90,13 @@ SELECT * FROM user WHERE name = 'Alice';
 
 数据库隔离级别
 
-- 未提交读 (read uncommitted)：一个事务在提交前，它的修改对其他事务也是可见的
+- 未提交读 (read uncommitted)：一个事务在提交前，它的修改对其他事务也是可见的  => 直接读最新数据
 
-- 提交读 (read committed)：一个事务提交之后，它的修改才能被其他事务看到
+- 提交读 (read committed)：一个事务提交之后，它的修改才能被其他事务看到   => 每个语句执行前重新构建Read View
 
-- 可重复读 (repeatable read)：在同一个事务中多次读取到的数据是一致的
+- 可重复读 (repeatable read)：在同一个事务中多次读取到的数据是一致的 =>  事务开始时构建Read View, 然后都从这个read view snapshot读
 
-- 串行化 (serializable)：需要加锁实现，会强制事务串行执行
+- 串行化 (serializable)：需要加锁实现，会强制事务串行执行 => 加读写锁
 
 
 
@@ -125,7 +127,11 @@ MySQL的默认隔离级别是可重复读
 | 可重复读 | 读取数据时加共享锁，事务结束后释放共享锁 |
 | 串行化   | 锁定整个范围的键，一直持有锁直到事结束   |
 
-### 
+
+
+
+
+
 
 
 
@@ -536,9 +542,9 @@ sender设置timer给**each unacked packet**, 如果超时，重发对应的unack
 
 **TCP**算法
 
-flow control: 流量控制， 通过滑动窗口实现 rwnd
+**flow control: 流量控制**， 通过滑动窗口实现 rwnd
 
-rwnd： 接收窗口大小，接收方告诉发送方最多还能接受多少
+rwnd： receive window, 接收窗口大小，接收方告诉发送方最多还能接受多少
 
 send_window = min(rwnd, cwnd)
 
@@ -546,11 +552,15 @@ send_window = min(rwnd, cwnd)
 
 
 
-congestion control: 拥塞控制 - 在slow start, congestion avoidance, fast recovery状态中改变
+**congestion control: 拥塞控制** - 在slow start, congestion avoidance, fast recovery状态中改变
 
 ssthreash 初始阈值
 
-cwnd 
+cwnd: congestion window 拥塞窗口， 一次能发送多少数据而不等待确认
+
+MSS: Maximum Segment Size 最大报文段长度
+
+
 
 
 
@@ -560,7 +570,7 @@ cwnd
 
 每收到一个 ACK：`cwnd += 1 MSS`。
 
-所以增长速度是 **指数型（2^n）**。
+所以增长速度,是 **指数型（2^n）**。一个RTT内cwnd翻倍
 
 转换条件：
 
@@ -573,10 +583,39 @@ cwnd
 
 每收到一个ACK: cwnd += MSS * (MSS / cwnd)
 
+一个RTT内 cwnd 加一个MSS
+
 转换条件：
 
-- 超时：`ssthresh = cwnd / 2`，`cwnd = 1 MSS` → 回到 **慢启动**
-- 收到 3 个重复 ACK：进入 **快速重传 + 快速恢复**
+- 超时：`ssthresh = cwnd / 2`，`cwnd = 1 MSS` → 回到 **慢启动 **  （可能网络崩了，直接重新检测）
+- 收到 3 个重复 ACK：进入 **快速重传 + 快速恢复**  （大部分还通，丢失了几个，重来即可）
+
+
+
+**快恢复 （Fast Recovery)**
+
+ ssthresh = cwnd/2，cwnd = ssthresh
+
+更像一个过渡态
+
+转化条件：
+
+- 收到新ack -> **阻塞避免**
+- 超时 -> **慢启动**
+
+
+
+
+
+拥塞避免 -> slow start时，cwnd归为1， 然后指数增长
+
+拥塞避免 -> fast recovery时，cwnd减半，fast recovey快速收新ack, 回到拥塞避免，走线性增长
+
+
+
+
+
+
 
 
 
@@ -876,7 +915,7 @@ https://oyto.github.io/2023/11/09/Go/%E9%A1%B9%E7%9B%AE%E5%AE%9E%E6%88%98/go%E8%
 
 ## Redis持久化
 
-- RDB (Redis Database Backup), snapshot 生成`dump.rds`
+- RDB (Redis Database Backup), snapshot 生成`dump.rds` ，定期的snapshot
 - AOF (Append Only File) change log style
 
 
@@ -1122,3 +1161,399 @@ class Singleton {
 
 饿汉式单例，程序启动就创建对象
 
+
+
+
+
+## 虚拟内存 *
+
+
+
+一个是虚拟内存本身
+
+一个是虚拟内存的实现方式，考虑虚拟内存的实现方式的时候，再去想page table,不然理解成virtual -> physical address即可
+
+
+
+然后每个进程都有其对应的page table，
+
+地址的低12 bit, 4KB 就是一个page的大小单位， 高位bit才用来在page table里映射
+
+
+
+malloc后，实际只在page table里面，对应的page table entry 有效位标志为0, 并不会立刻分配物理页
+
+当需要对分配的内存读写时，访问page table发现valid = 0, 缺页，才进行物理分配内存
+
+
+
+然后TLB就是CPU里面一个高速缓存，存少部分page table entry
+
+
+
+### 常见缺页
+
+1. 所有程序，申请完内存后（page table entry valid = 0），第一次读写，触发缺页，不过OS只需要找一个空闲物理页分配一下就好，（valid也要更新为1），开销不会很大
+2. 物理内存不够，page table 指向的是disk, 这个也算缺页，需要选一个旧page淘汰，旧page 如果dirty还得写回磁盘，然后把磁盘加载到physical memory, 开销更大。
+
+
+
+### 这一块常见的类似问题
+
+1. 系统调用的过程，read, write什么的
+2. malloc, 首先从用户内存池哪，然后在申请虚拟内存， **写触发缺页的时候，才分配物理页（lazy allocation, 需要用的时候才分配）**
+3. 如果频繁申请内存释放内存，会导致什么，解决方案。多线程高并发场景下又如何处理？
+4. 如果我申请的内存超出了物理内存，会怎么样
+5. Out Of Memory 的情况
+
+​	
+
+
+
+### OOM
+
+OOM： 物理内存 + Swap都耗尽了，当触发缺页的时候，内核也拿不出物理页了
+
+OOM时，
+
+1. 先尝试内存回收，如果仍没有足够内存
+2. 计算oom_score, 找oom_score最大的进程，然后发送SIGKILL
+3. 释放出的物理内存用来满足缺页的内存申请
+
+
+
+### 频繁 malloc + free造成的问题
+
+**外部碎片**：虚拟地址不连续了
+
+虚拟地址：`0 ~ 3`
+
+- `0~1`：空闲
+- `1~2`：正在使用
+- `2~3`：空闲
+
+如果我想再mallock(2), 虽然空闲的还有2,但是也无法继续分配了
+
+注意这里就不是物理内存碎片，物理内存本来就可以随便打散，有page table映射的。
+
+
+
+**内部碎片：**
+
+每次分配内存，实际分配的比你需求的更大，比如**对齐要求**，即使你只申请了1,但也有可能有2字节对齐要求，实际给你2
+
+剩下这个1, 你不用，别人也用不到，就属于内部碎片
+
+
+
+解决方案：
+
+应用层内存池；批量大分配而不是频繁小分配；减少创建销毁，尽量复用
+
+
+
+### copy on write
+
+读的时候共享同一份物理内存；只有任何一方要修改页面的时候，才真正复制一份物理页
+
+
+
+
+
+## 后端架构设计 * 
+
+1. 负载均衡时，把查询请求尽量给缓存了相关词条的副本，减少缓存未命中
+2. 降级思维，
+3. 对非法请求/DOS攻击请求，分层防范，**网络 → 防火墙 → 负载均衡 → 后端业务** 比如**网络层清洗中心**先做SYN洪水防范，防火墙， 对网络层进行防范。 防火墙低于应用层， 比如 http洪水， 人机识别爬虫机器人识别，单IP请求速率限制。负载均衡做简单的防范，限流等等， 后端业务负责业务层，做token校验，接口校验，业务层限流
+4. 同个会话保持问题，一个是根据hash(srcIP)定点达到目标机器，粘会话，如果需要websocket长连接才需要，现在一般不太推荐，更推荐的是会话不在单机内存保存，而保存在redis里，拓展能力更好
+5. LB负载均衡节点也不能单机设置，需要集群设置
+
+
+
+### DOS
+
+DOS分为网络层和应用层，网络层比如 SYN Flood, UDP Flood, ICMP flood, 数据包本身不完整
+
+由前置清洗中心处理
+
+应用层，请求合法但，看起来和真实用户浏览器访问几乎一模一样 HTTP flood, WAF 防火墙兜底
+
+
+
+
+
+### 服务降级 & 服务熔断
+
+这两个不一样
+
+degrade, 就是压力大的时候，我response把非必要字段不返回，比如评论，猜你喜欢，保留商品价格等核心功能，或者返回旧的缓存数据
+
+熔断 比如我服务需求请求 **评论服务**接口，但是这个接口失败率超过50%, 那么我就不再请求这个评论服务接口，不再等超时之类的
+
+
+
+
+
+### 服务端连接数耗尽
+
+比如我服务端，listen 8080,， 但是**每一个收到的 TCP 连接 socket，都会占用 1 个文件描述符 (fd)**。 linux默认最大ulimit -n = 1024
+
+如果比如我有1000+ 个长连接，这个时候就无法accept new connection，connection refused， 老连接不受影响
+
+对策就是：设置fd上限到65535， 设置连接超时，水平扩容
+
+
+
+
+
+## cookie session
+
+session 需要在session库里面查询验证 （一般redis）
+
+
+
+
+
+JWT 每个服务能自己验证签名，不需要额外存储 （更好的支持多端登录， header里放即可）
+
+JWT: header.payload.signature 
+
+使用服务端内部密钥对header.payload进行计算，和signature进行比较， 最终也能对用户进行身份认证。
+
+对应的，JWT**撤销和更新权限比较麻烦**
+
+
+
+比如签发token
+
+```go
+package main
+
+import (
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+)
+
+// 密钥：只有服务端知道。生产环境从配置/环境变量读取，不要硬编码
+var secretKey = []byte("my-super-secret-key-change-me")
+
+// 自定义 claims（除了标准字段，还可以加业务字段）
+type MyClaims struct {
+	UserID int64  `json:"user_id"`
+	Role   string `json:"role"`
+	jwt.RegisteredClaims // 内嵌标准字段：exp, iat, sub 等
+}
+
+func GenerateToken(userID int64, role string) (string, error) {
+	claims := MyClaims{
+		UserID: userID,
+		Role:   role,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(15 * time.Minute)), // 15分钟过期
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+			Issuer:    "my-app",
+		},
+	}
+
+	// 用 HS256 对称算法签名
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	return token.SignedString(secretKey) // 这一步内部就是：base64(header)+"."+base64(payload) 后做 HMAC
+}
+```
+
+
+
+验证token
+
+```go
+package main
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
+)
+
+func AuthMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// 1. 从 Header 取 token
+		authHeader := r.Header.Get("Authorization")
+		if !strings.HasPrefix(authHeader, "Bearer ") {
+			http.Error(w, "missing token", http.StatusUnauthorized)
+			return
+		}
+		tokenStr := strings.TrimPrefix(authHeader, "Bearer ")
+
+		// 2. 解析 + 验签（核心就这一句）
+		claims := &MyClaims{}
+		token, err := jwt.ParseWithClaims(tokenStr, claims, func(t *jwt.Token) (interface{}, error) {
+			// ⚠️ 必须校验算法，防止 alg=none 攻击
+			if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+				return nil, errors.New("unexpected signing method")
+			}
+			return secretKey, nil // 返回密钥，库内部用它重算签名并比对
+		})
+
+		// 3. 判断结果：签名不对 / 过期 / 格式错 都会在这里返回 err
+		if err != nil || !token.Valid {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+
+		// 4. 验签通过，直接信任 claims 里的数据（全程没查库！）
+		// 可以把用户信息塞进 context 传给后续 handler
+		ctx := context.WithValue(r.Context(), "userID", claims.UserID)
+		ctx = context.WithValue(ctx, "role", claims.Role)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+```
+
+
+
+登录的过程
+
+```
+
+① 用户提交账号密码
+        ↓
+② 服务端验证密码正确
+        ↓
+③ 服务端生成凭证（session 或 jwt）
+   - Session：生成随机 sessionId，把用户数据存 Redis，返回 sessionId
+   - JWT：把 userId 写进 payload 并签名，返回整个 token
+        ↓
+④ 客户端保存凭证
+   - Session：存 Cookie（HttpOnly）
+   - JWT：存内存 / HttpOnly Cookie
+        ↓
+⑤ 后续每次请求自动/手动带上凭证
+   - Session：浏览器自动带 Cookie
+   - JWT：代码加 Authorization: Bearer <token>
+        ↓
+⑥ 服务端验证凭证
+   - Session：拿 sessionId 查 Redis，查到 = 已登录
+   - JWT：验签 + 查过期，通过 = 已登录
+        ↓
+⑦ 验证通过 → 识别出用户身份 → 放行
+
+
+登出要能失效	Session 删 Redis 即可；JWT 需黑名单或短过期 + refresh token
+```
+
+
+
+TODO： 记录一下XSS, HttpOnly, Secure, SameSite
+
+
+
+
+
+## 并发同步
+
+
+
+原子操作 atomic action, 要么完全执行，要么完全不执行， **其他线程无法观察到中间状态**
+
+临界区 critical section, 同一时刻只允许一个线程进入 
+
+（代码层面，加锁）
+
+（CPU那里， CLI xxx STI ） IF = 0, IF = 1 Interrupt enable flag 防止中断，无时钟中断，无法切换线程
+
+
+
+原子操作 实现，CAS
+
+**只有当内存中的值仍然等于我预期的旧值时，才把它更新成新值**；否则不修改，并告诉我操作失败了
+
+```python
+
+# expected: 预期的旧值
+CAS(address, expected, newValue):
+	atomically: # CPU层面实现，单次CAS得保持原子语义
+	if *address == expected:
+        *address = newValue
+        return true
+    else:
+        return false
+
+```
+
+比如counter += 1
+
+实际一般使用**CAS循环** CAS(&counter, 10, 11)
+
+```go
+for {
+    old := atomic.LoadInt(&counter)
+    newValue := old + 1
+    
+    if atomic.CompareAndSwapInt(&counter, old, newValue) {
+        break
+    }
+}
+```
+
+**CPU 指令层面**：硬件保证单次 CAS 的原子语义。
+
+**软件算法层面**：CAS 失败后，程序决定是否重试，以及如何重新计算。
+
+
+
+
+
+原子： 比如单个变量
+
+锁：比如多个步骤
+
+假设操作是balance变化
+
+```go
+atomic.AddInt64(&a.Balance, -30)
+atomic.AddInt64(&b.Balance, 30)
+
+// 其他线程可能观察到的状态是a 扣款了，但b没有扣款，这是一个中间状态
+```
+
+
+
+
+
+
+
+## 分布式锁
+
+用redis
+
+比如key是leader_flush_job 某个特定人物， value是某个uuid
+
+
+
+```bash
+SET leader_flush_job UNIQUE_KEY NX PX 5000 
+```
+
+这里设置NX和 PX 都是原子性的，避免两个机器同时获取到distributed lock
+
+
+
+比如说是获取某个锁，如果获取失败就不做
+
+释放锁删除key的时候，校验UNIQUE_KEY是自己的才删除  （万一比如说锁已经过期了，然后锁被其他进程拿去了，不校验的话我这里就误删除了）
+
+```lua
+if redis.call('get', KEYS[1]) == ARGV[1] then
+    return redis.call('del', KEYS[1])
+end
+return 0
+```
+
+
+
+问题1： 如果锁过期了，但是业务任务还没做完怎么搞  => watch dog, 按照固定时间检查，如果业务还在运行，就比如增加expire time 30秒
+
+问题2： 锁只在一个redis上，如果单个redis崩了，那锁都无法获取到了 => redlock算法，设置5个redis 集群，至少获取一半以上的锁才可以执行任务

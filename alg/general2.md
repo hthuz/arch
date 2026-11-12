@@ -143,3 +143,137 @@ reduce:
 输出: (alice: count) (bob: count)
 ```
 
+
+
+
+
+
+
+## Hive
+
+使用一个Metastore, 类似于逻辑表，记录表信息啥的，但不存储实际数据，实际数据存在 hdfs上 (Namenode + Datanode)
+
+查询时，Metastore -> HDFS file path, 然后用file path询问Namenode, 定位到具体的Datanode,再mapreduce从datanode上获取数据
+
+这个Hive自己的MapReduce 磁盘IO和任务开销很大
+
+
+
+### 分桶表
+
+```sql
+  CREATE EXTERNAL TABLE emp_bucket(
+    empno INT,
+    ename STRING,
+    job STRING,
+    mgr INT,
+    hiredate TIMESTAMP,
+    sal DECIMAL(7,2),
+    comm DECIMAL(7,2),
+    deptno INT)
+    CLUSTERED BY(empno) SORTED BY(empno ASC) INTO 4 BUCKETS  --按照员工编号散列到四个 bucket 中
+    ROW FORMAT DELIMITED FIELDS TERMINATED BY "\t"
+    LOCATION '/hive/emp_bucket';
+```
+
+
+
+## Presto
+
+计算引擎
+
+有一个coordinator + 多个 worker
+
+使用presto 接hive connector的时候， presto 连接了Hive Metastore, 获取元数据，然后让worker直接去HDFS读取对应的数据文件，没有走hive的mapreduce作业流程
+
+
+
+**读数据**：Presto 的 Worker 根据 Connector 给的路径，直接去 HDFS Datanode拉数据。  （Spark类似）
+
+**算数据**：数据进入 Presto 自己的**内存流水线**。Presto 的 Coordinator 把查询拆成多个 Stage，分发给 Worker，Worker 在内存里完成过滤、聚合、连接等操作，**中间结果不落盘**，直接通过网络流向下一个 Stage
+
+
+
+Presto读写比mapreduce更快
+
+1. MapReduce需要把中间结果在磁盘上罗盘，presto完全在内存中做处理
+2. MapReduce需要等上一个阶段执行完成后才下一个人物，presto 流水线算子设计，多个阶段同时运行
+3. Presto 是专为**低延迟**的交互式查询设计的 MPP 引擎
+
+
+
+
+
+## Spark
+
+主要用于批处理
+
+Driver + 多个Executor， 一个Cluster Manager负责管理资源
+
+
+
+
+
+Spark读写比mapreduce更快，原因和presto类似，不过优化方法有差异，
+
+不过spark会笔presto更慢， 但是spark支持大规模ETL等长作业。
+
+
+
+
+
+## Flink
+
+
+
+JobManager + 多个TaskManager， 一个Resource Manager
+
+
+
+flink 读 hive Hdfs
+
+1. 把数据切分成若干个split, 然后split分发给不同的task并行处理
+2. 流式模式下可以增量地读取新数据并向下输出
+
+
+
+
+
+## Doris
+
+更侧重于集群
+
+
+
+
+
+存算一体架构
+
+Frontend -> 元数据与节点管理
+
+Backend -> 实际的数据存储 + 数据查询
+
+
+
+存算分离架构
+
+元数据层 + 计算层 + 共享存储层 （这里存储改成比如对象存储HDFS存储，成本更低，不用再BE上单独磁盘存储啥的）
+
+
+
+1. 计算资源的扩展更加具有弹性 （避免增加存储时，增加可能不必要的CPU/memory）
+2. 各个计算组有更好的隔离， 减少不同负载之间的干扰 （比如集群里，实时查询和离线批处理抢同一批计算资源）
+3. 存算分离，改成HDFS之类的存储，自己BE就不需要额外的备份了
+
+
+
+
+
+## Clickhouse
+
+主要是单机
+
+存储使用MergeTree
+
+查询使用 向量化执行和并行化
+

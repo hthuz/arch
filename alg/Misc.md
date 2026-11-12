@@ -533,6 +533,10 @@ s := make([]int, 0)
 
 for i := 0; i < len(nums); i++ {
     
+    // 如果严格递增
+    // nums[i] <= nums[s[len(s)-1]]
+    // 如果非严格递增
+    // nums[i] < nums[s[len(s)-1]]
     for len(s) > 0 && nums[i] xxx nums[s[len(s)-1]] {
         top := s[len(s)-1]
         s = s[:len(s)-1]
@@ -593,6 +597,51 @@ func nextGreater(a []int) []int {
 
 
 
+接雨水
+
+
+
+```go
+func trap(height []int) int {
+    
+    s := make([]int, 0)
+
+    area := 0
+    for i := 0; i < len(height); i++ {
+        for len(s) > 0 && height[i] > height[s[len(s)-1]] {
+            top := s[len(s)-1]
+            s = s[:len(s)-1]
+
+            if len(s) == 0 {
+                break
+            }
+            left := s[len(s)-1]
+            height := min(height[left], height[i]) - height[top]
+
+            // 这里不能是i - top, 因为top和left在索引上不一定是连续的，参考[4,2,0,3,2,5]这个case
+            // width := i - top
+
+            width := i - left - 1
+
+            // fmt.Println("left", left, "top", top, "i", i, "area", height * width)
+            area += height * width
+        }
+
+        s = append(s, i)
+    }
+
+    return area
+}
+```
+
+
+
+
+
+
+
+
+
 ## 单调队列
 
 
@@ -603,6 +652,16 @@ a = [1, 3, -1, -3, 5, 3, 6, 7]
 k = 3
 
 ans: [3,3,5,5,6,7]
+
+
+
+```go
+窗口 [l, r] 向右滑动
+- 新元素从 back 入队，弹出 back 上破坏单调性的元素
+- 当队头元素的下标 < l 时，从 front 弹出（过期）
+```
+
+有点类似于单调栈，但是对队头会进行pop front操作
 
 
 

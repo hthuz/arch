@@ -656,12 +656,71 @@ func permuteUnique(nums []int) [][]int {
 输出：[[],[1],[1,2],[1,2,2],[2],[2,2]]
 ```
 
+
+
+
+
+## backtrack 结果去重技巧
+
+有时候backtrack append(ans, tmp) 的结果，可能有些答案是同样的
+
+参考leetcode 301
+
+如果backtrack函数里，不带start参数，然后结果进行一个hash去重，也可以，但是一些用例可能超时
+
+但是backtrack里，加上start参数，以及 i > start，就能做到去重，每次backtrack 的s都可能不一样，这都能做到去重，很神奇，也还没有想清楚为啥能去重
+
 ```go
+  backtrack = func(start int) {
+        
+        if len(s) < lremove + rremove {
+            return
+        }
+        if lremove == 0 && rremove == 0 && isvalid(s) {
+            tmp := s
+            // fmt.Println(tmp)
+            ans = append(ans, tmp)
+            return
+        }
+
+        fmt.Println(s)
+        for i := start; i < len(s); i++ {
+
+            // dedup
+            if i > start && s[i] == s[i-1] {
+                continue
+            }
+
+            if len(s)-i < lremove + rremove {
+                return
+            }
+
+            old_s := s
+            // remove left
+            if lremove > 0 && s[i] == '(' {
+                lremove -= 1
+
+                s = s[:i] + s[i+1:]
+                backtrack(i)
+
+                s = old_s
+                lremove += 1
+            }
+
+            // remove right
+            if rremove > 0 && s[i] == ')' {
+                rremove -= 1
+
+                s = s[:i] + s[i+1:]
+                backtrack(i)
+                s = old_s
+                rremove += 1
+            }
+        }
+
+
+    }
 ```
-
-
-
-
 
 
 

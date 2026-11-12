@@ -167,7 +167,7 @@ for left <= right {
 ## 通用模板
 
 ```go
-找到第一个大于等于target的位置， 和寻找数组中插入位置相同
+找到第一个大于等于target的位置， 和寻找数组中插入位置相同 （leetcode 35）
 // 第一个 nums[mid] >= target, nums[mid] < target时，应该被排除
 left := 0
 right := len(nums)
@@ -180,6 +180,7 @@ for left < right {
     // 当nums[mid] = target时, 有可能你是后面的大于等于target的，因此对right进行左压
 }
 
+// 如果target小于所有，left会是0
 return left
 
 ```

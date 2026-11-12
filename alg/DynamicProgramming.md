@@ -261,13 +261,13 @@ delta = (-3,1,-2,5)
 
 This is actually equilvaent/similar to computing maxsubArray sum of delta, 
 
-if dp(i) = max(dp(i-1), dp(i-1) - prices(i-1) + prices(i)), it becomes leetcode 122. 
+if dp(i) = max(dp(i-1), dp(i-1) - prices(i-1) + prices(i)), it becomes leetcode 122.  
 Max profit by holding at most one stock
 dp(i) = max(dp(i-1), dp(i-1) + delta(i))
 
 
 
-
+max(dp[i-1], dp[i-1]  - prices[i-1] + prices[i]) => 这个其实不太标准，很让人迷惑， 更标准的应该是用第i天持有股票的最大收益和第i的不持有股票的最大收益来表示。
 
 ## Jumping game
 
