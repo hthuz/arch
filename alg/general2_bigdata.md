@@ -216,7 +216,41 @@ Driver + 多个Executor， 一个Cluster Manager负责管理资源
 
 Spark读写比mapreduce更快，原因和presto类似，不过优化方法有差异，
 
-不过spark会笔presto更慢， 但是spark支持大规模ETL等长作业。
+不过spark会比presto更慢， 但是spark支持大规模ETL等长作业。
+
+
+
+
+
+宽依赖， **groupby, reduceby, join, distinct** 
+
+
+
+RDD, shuffle, Job, Stage
+
+shuffle, 按照某个key 或者规则重新分配数据，让需要协同计算的数据进入同一个partition
+
+shuffle可能有网络IO, 磁盘IO, 序列与反序列化，会更耗时
+
+部分聚合 + 全局聚合， （map side combine）
+
+
+
+shuffle后不同partition可能数据量严重不同，出现数据倾斜data skew
+
+可能的问题，不同task执行时间差异很大， 某个partitionOOM, 
+
+解法一， 加盐， 比如给某个key 加上随机数_0, _1, _2, _3, 等等， 适合SUM, COUNT的场景
+
+解法二， 增加shuffle partition数量，spark.conf.set 减少每个partition平均处理的数量
+
+解法三，broadcast join
+
+解法四，Adaptive Query Execution， AQE
+
+
+
+
 
 
 
@@ -276,4 +310,103 @@ Backend -> 实际的数据存储 + 数据查询
 存储使用MergeTree
 
 查询使用 向量化执行和并行化
+
+
+
+
+
+## 数据仓库架构
+
+口径不统一，数据的重复加工处理
+
+**ODS 原始 Operational Data Store**
+
+
+
+**DWD 明细 Data Warehouse Detail**
+
+清洗、去重、标准化 统一业务事实
+
+区分事实表和维度表， 事实表：下单，支付，送货，发货， 维度表：客户，商品，组织，时间
+
+**DWS 汇总 Data Warehouse Summary**
+
+可复用的主题数据，把高频使用的数据提前汇总，形成可以被多个场景复用的公共数据
+
+
+
+**ADS 应用 Application Data Service**
+
+按照具体引用组织数据
+
+有些指标可能DWS也有， 但是DWS主要是公共服用，ADS则是特定场景适配
+
+
+
+## 维度建模
+
+事实表和维度表，星型模型， 雪花模型
+
+
+
+
+
+## Advanced SQL
+
+```sql
+WITH customer_totals AS (
+	SELECT customer_id, SUM(amount) AS total_spend
+    FROM orders
+    GROUP BY customer_id
+)
+SELECT c.customer_name, t.total_spend
+FROM customer_totals t JOIN customers c ON t.customer_id = c.customer_id
+WHERE t.total_spend > 5000;
+```
+
+
+
+## JOIN的实现方式
+
+两张表A, B，大小分别为N, M
+
+### nexted loop join
+
+最简单的方法，对A的每条数据，寻找对应的B, 复杂度达到了$O(NM)$
+
+如果B的join key有索引，可以达到 $O(NlogM)$
+
+
+
+### hash join
+
+把对较小的B表的join key先进行hash计算， 然后可能把hash结果落盘分区处理（尽可能得放进内存）， 消耗$O(M)$
+
+然后对A的每个key, 判断在B中哈希查找对应的存在，消耗$O(N)$
+
+总体$O(M+N)$
+
+
+
+### sort merge join
+
+先把A,B表按照的join key排序，然后类似于merge sort的，两边遍历来join
+
+排序$O(NlogN + MlogM)$, merge $O(N + M)$
+
+
+
+如果数据量过大，那先把相同join key的数据shuffle到相同的分区， 然后再分区内排序合并，
+
+
+
+
+
+hash join需要维护哈希表
+
+sort merge join需要shuffle和排序
+
+
+
+
 

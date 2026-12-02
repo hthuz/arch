@@ -43,6 +43,10 @@ func del(nums []int, index int, length *int) {
 
 
 
+
+
+0, 1, 2 ,3 , 4
+
 ## 把整数数组和int转化
 
 ```go
@@ -142,7 +146,7 @@ func getPrimes(n int) {
 
 ## 判断数组是否有重复
 
-判断数组是否有重复，并且比如说找到重复的元素，无特殊情况下最优方法就是用哈希集合，对所有元素遍历一边并确认元素是否已出现过，时间空间复杂度均为O(n)
+判断数组是否有重复，并且比如说找到重复的元素，无特殊情况下最优方法就是用哈希集合，对所有元素遍历一遍并确认元素是否已出现过，时间空间复杂度均为O(n)
 
 
 
@@ -884,4 +888,112 @@ func quickSelect(nums []int, k int) int {
 
 
 
+
+## 快速幂
+
+
+
+快速求$x^n$
+
+
+
+递归法
+
+```go
+func myPow(x float64, n int) float64 {
+    
+    if n < 0 {
+        return 1 / quickMult(x, -n)
+    }
+    return quickMult(x, n)
+}
+
+func quickMult(x float64, n int) float64 {
+    if n == 0 {
+        return 1
+    }
+
+    y := quickMult(x, n / 2)
+    
+    if n % 2 == 1 {
+        return y * y * x 
+    } else {
+        return y * y
+    }
+}
+
+```
+
+迭代法
+
+```go
+func myPow(x float64, n int) float64 {
+    if n < 0 {
+        return 1 / quickMulti(x, -n)
+    }
+    return quickMult(x, n)
+}
+
+func quickMult(x float64, n int) float64 {
+    ans := 1.0
+    for n > 0 {
+        if n & 1 == 1 {
+            ans = ans * x
+        }
+        x = x * x
+        n = n >> 1
+    }
+    return ans
+}
+```
+
+
+
+矩阵快速幂，某个matrix ，乘n次的结果，同样类似
+
+
+
+```go
+func fib(n int) int {
+    
+    base := [2][2]int {
+        {1,1},
+        {1,0},
+    }
+    p := pow(base, n)
+
+    return p[1][0]
+
+}
+
+
+func multiply(a, b [2][2]int) [2][2]int {
+    var c [2][2]int 
+
+    for i := 0; i < 2; i++ {
+        for j := 0; j < 2; j++ {
+            c[i][j] = a[i][0] * b[0][j] + a[i][1] * b[1][j]
+        }
+    }
+    return c
+}
+
+func pow(x [2][2]int, n int) [2][2]int {
+    
+    ans := [2][2]int{
+        {1,0},
+        {0,1},
+    }
+
+    for n > 0 {
+        if n & 1 == 1 {
+            ans = multiply(ans, x)
+        }
+        x = multiply(x,x)
+        n = n >> 1
+    }
+
+    return ans
+}
+```
 
