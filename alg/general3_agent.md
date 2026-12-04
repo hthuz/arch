@@ -175,3 +175,45 @@ temperature 缩放对数概率, 比如温度较低, 倾向于选择更确定、�
 模型本身就是next token prediction, 没有显式表明自己是否真的知道,
 
 微调的时候,更加偏好自信详细的回答,而不会选择 我不知道这种选择.
+
+
+
+
+
+## Agent FSM
+
+如果我要设计一个处理生产场景的agent, 采用llm + tool calling能力，打算使用一个FSM mealy machine, 支持用户中断当前任务，我目前是这样设计，
+
+状态是
+
+IDLE 表示空闲状态
+
+GENERATING, 表示llm 正在生成message
+
+TOOL EXECUTING, 表示工具正在执行
+
+CANCELLED, 表示取消状态
+
+FINISHED, 表示任务结束状态
+
+
+
+| 当前状态           | 触发输入 (Input)             | 下一状态 (Next State)     | 输出/动作 (Output/Action - Mealy)                            |
+| ------------------ | ---------------------------- | ------------------------- | ------------------------------------------------------------ |
+| **IDLE**           | `user_req`                   | **GENERATING**            | `call_llm()`                                                 |
+| **GENERATING**     | `llm_done` (含 tool_call)    | **TOOL_EXECUTING**        | `parse_tool()` 并 `call_tool()`                              |
+| **GENERATING**     | `llm_done` (含 final_answer) | **FINISHED**              | `output_answer()`                                            |
+| **GENERATING**     | `llm_error` / `timeout`      | **ERROR_HANDLING**        | `log_error()` 并 `retry_or_fallback()`                       |
+| **GENERATING**     | `user_cancel`                | **CANCELLED**             | 保存 buffer + <user_cancel>标识至上下文，终止 LLM 请求       |
+| **GENERATING**     | `user_req` (干预)            | **GENERATING**            | **终止**当前 LLM 流式请求 2. 将 buffer 内容标记为 `[Interrupted]` 存入上下文 3. 将 `user_req` 作为新指令存入上下文 4. `call_llm()` (带新上下文) |
+| **TOOL_EXECUTING** | `tool_done`                  | **GENERATING**            | 结果放入上下文，`call_llm()`                                 |
+| **TOOL_EXECUTING** | `tool_error` / `timeout`     | **ERROR_HANDLING**        | `log_error()` 并 `retry_or_fallback()`                       |
+| **TOOL_EXECUTING** | `user_cancel`                | **CANCELLED**             | 终止工具执行（如取消 API 请求）                              |
+| **TOOL_EXECUTING** | `user_req` (干预)            | **GENERATING**            | 1. **标记**当前工具任务为“已废弃” (忽略后续返回) 2. (可选) 触发工具的 `rollback()` 3. 将 `user_req` 存入上下文 4. `call_llm()` (带新上下文) |
+| **ERROR_HANDLING** | `retry` / `fallback`         | **GENERATING** / **IDLE** | 根据重试策略决定重新生成或结束                               |
+| **CANCELLED**      | `auto` (内部触发)            | **IDLE**                  | 清理临时变量，释放资源                                       |
+| **FINISHED**       | `auto` (内部触发)            | **IDLE**                  | 清理临时变量，释放资源                                       |
+
+
+
+可以补充上role, "system", content: “用户在你执行任务时发送了新指令。请忽略之前的未完成动作，根据新指令重新规划”

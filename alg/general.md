@@ -881,16 +881,6 @@ https://oyto.github.io/2023/11/09/Go/%E9%A1%B9%E7%9B%AE%E5%AE%9E%E6%88%98/go%E8%
 
 
 
-## 布隆过滤器
-
-海量数据的存在问题
-
-对数据进行去重
-
-**布隆过滤器说某个元素存在，小概率会误判。布隆过滤器说某个元素不在，那么这个元素一定不在。**
-
-## 
-
 ## CDN
 
 
@@ -1595,4 +1585,70 @@ Q2 10亿条URL, 每条URL长度不固定，内存只有100MB, 如何判断一个
 精确去重
 
 把10亿条数据，根据hash 取模，分成多个部分，每个部分，不能单独用hash来判断是否出现过，而改成使用排序，排序后相邻比较判断是否有重复
+
+
+
+
+
+## 幂等键
+
+客户端请求时，http header里面带一个X-Request-Id 或者Idempotency-Key, 
+
+服务受到时，对这个X-Request-Id, 在Redis里面，SETNX key-xxxx EX 300, 如果成功set了，就处理这个请求，如果没有成功set, 那就直接跳过这个请求
+
+如果用redis set, 用SADD keys key-xxxx, 先判断SISMEMBER(), 不是member再去处理, 这种方法不可行 （一般更多使用SETNX）
+
+比如两个并发的请求A， B，都是SISMEMBER来判断，然后发现都不是member, 就都处理一遍，导致重复处理了，如果非要用set, 得用lua脚本保证原子性。
+
+
+
+实际格式比如 idempotency:order:create:8f4e92a0-1234-5678-9abc-def012345678, TTL设置1-5分钟
+
+
+
+在数据库层面，可能是一个UNIQUE KEY order_id/idempotency_key
+
+先insert xxx, 如果有DuplicateKeyException， 则不再继续重复处理。
+
+
+
+
+
+## linux 权限代码
+
+drwxrwxrwx
+
+第一个，d表示目录， -表示普通文件， l表示软链接
+
+rwx分别对应对应的二进制
+
+rwx -> 111 -> 7
+
+顺序分别所属用户，所属用户组，其他用户的权限
+
+
+
+chmod 750 xxx
+
+
+
+chmod u 单个用户
+
+chmod g 单个用户组
+
+chmod o 其他人
+
+chmod a 所有人
+
+```shell
+drwxr-xr-x  6 autentico arch 4.0K Jun 17 11:41 agent-demo
+```
+
+6是硬链接数link count， 目录表示包含的子目录树，包括., .. 所以出去本身和父目录，包含4个子目录
+
+autentico是所属者， arch是所属组
+
+
+
+
 
