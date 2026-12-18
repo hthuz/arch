@@ -416,7 +416,7 @@ rpc LotsOfGreetings(stream HelloRequest) returns (HelloResponse);
 rpc BidiHello(stream HelloRequest) returns (stream HelloResponse)
 ```
 
-基于http2
+基于http2， 二进制传输
 
 通道 channel，RPC， 消息 message
 
@@ -433,6 +433,12 @@ field number: 1 到536,870,911的值，不应该被重用，低field number的�
 
 
 protobuf wire format：
+
+
+
+
+
+
 
 
 
@@ -1155,6 +1161,12 @@ class Singleton {
 
 
 
+# Thinking part
+
+这些也最好还是自己思考过，印象深刻一点
+
+
+
 ## 虚拟内存 *
 
 
@@ -1647,6 +1659,139 @@ drwxr-xr-x  6 autentico arch 4.0K Jun 17 11:41 agent-demo
 6是硬链接数link count， 目录表示包含的子目录树，包括., .. 所以出去本身和父目录，包含4个子目录
 
 autentico是所属者， arch是所属组
+
+
+
+
+
+## 订阅流
+
+如果stream断了怎么办
+
+server如何知道client有没有收到client信息
+
+stream确保消息有序吗
+
+同时很多client订阅server的流，需要维护大量链接怎么处理
+
+
+
+
+
+HTTP SSE 不断发送event, event包含(data, event, id, retry),  UTF-8纯文本而不是二进制，每个event格式固定不支持自己定义
+
+
+
+gRPC， 主要面向后端微服务的订阅流，marshall成二进制后，底层实际上用HTTP/2连接， 一个长连接的HTTP/2, 然后一直在这个长连接http/2上持续发送消息
+
+
+
+gRPC的流量控制，用window
+
+还可以通过metadata附带header信息，比如用户id认证等等 (deadline / cancellation / metadata)
+
+
+
+
+
+
+
+## IO 多路复用
+
+
+
+首先是HTTP/1.1的请求过程 + TCP
+
+如果没有Keep-Alive, 过程就是 客户端先发起 TCP SYN, SYN + ACK, ACK, 然后不断传 request message, request message传完后，server在这个基础上不断传response message. 最后client 主动fin发起挥手 （client发起挥手了，不代表server不能继续发，client还可以继续接受数据）
+
+一般来说就是session.close() 客户端就会主动关闭连接（发起挥手）
+
+
+
+server端，bind对应一个ip + port, 然后listen进行监听， accept函数，从TCP全连接队列里取出一个socket， 后续传数据都是在socket上操作，每个socket对应一个fd
+
+
+
+如果需要支持多个请求同时处理，方法一是多进程模型，
+
+accept对每一个返回的socket, 都fork一个子进程处理
+
+
+
+方法二是多线程模型
+
+对每一个socket, pthread_create一个来处理
+
+
+
+每个进程线程都会阻塞在自己的read()上
+
+
+
+方法三是IO多路复用
+
+
+
+select, select主要负责了多个socket IO阻塞的问题，直接对多个socket监听，当一个socket ready的时候，就去read(), 避免的是，起多个线程，然后每个线程结果都在阻塞等待read()
+
+
+
+对个这fd_set 内核会进行检查（遍历），如果fd_set 有socket有数据，则用户可以直接读这个socket（不过需要用户自己遍历一边），但如果fd_set都没有数据，那么就schedule()让出cpu进入睡眠，等到fd有数据到达再唤醒
+
+
+
+poll和select类似，但是用的是动态数组，不用bitmap
+
+```c
+
+
+fd_set read_fds, all_fds; // select 用bitmap来存储关注的文件描述符， 只有设置为1的对应的fd， select才会关注， 需要手动把需要监听的fd设置为1
+int listen_fd = socket(AF_INET, SOCK_STREAM, 0);
+max_fd = listen_fd;
+
+for (;;) {
+    
+    // 这里是copy
+    read_fds = all_fds;
+    n = select(max_fd + 1, &read_fds, NULL, NULL, NULL);
+    
+    // 返回后 read_fds 里只剩"就绪"的 fd
+    if (FD_ISSET(listen_fd, &read_fds)) { ... }   // 新连接
+
+    for (i = 0; i <= max_fd; i++) {               // 已连接客户端
+        if (FD_ISSET(i, &read_fds)) { ... }       // 哪个就绪处理哪个
+    }
+}
+
+```
+
+
+
+
+
+epoll
+
+
+
+
+
+level-triggered, 会不断苏醒，直到缓冲区数据被read完结束
+
+edge-triggered, 只会苏醒一次，所以你需要手动一次性读完
+
+
+
+
+
+## kafka
+
+
+
+
+
+
+
+
 
 
 
